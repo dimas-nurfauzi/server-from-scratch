@@ -18,6 +18,11 @@ Tinggal ganti yang di dalam `<...>`. Kurung sudutnya ikut dihapus.
 | `<PAKET>` | Nama paket apt | `tree` |
 | `<SERVICE>` | Nama service systemd | `ssh` |
 | `<KOMENTAR>` | Label key | `lab manual` |
+| `<ISI_KEY.PUB>` | Isi satu baris file `<KEY>.pub` | `ssh-ed25519 AAAA... lab manual` |
+| `<FILE_CONFIG>` | File config SSH | `ssh_config` |
+| `<ISI>` | Isi file | `halo` |
+| `<KATA>` | Kata yang dicari | `password` |
+| `<FILTER>` | Filter facts Ansible | `ansible_distribution*` |
 
 ---
 
