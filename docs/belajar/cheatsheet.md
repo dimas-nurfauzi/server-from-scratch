@@ -24,6 +24,41 @@ Jalanin dari folder repo.
 
 ---
 
+## Akses VM lab (`sfs-app`, `sfs-backup`)
+
+Bedanya sama latihan `coba`: key-nya `.ssh/lab_ed25519` dan sidik jari server
+disimpan di `.ssh/known_hosts` **di dalam repo**. Jalanin dari folder repo.
+IP berubah tiap VM dibangun ulang, jadi ambil dari Multipass, jangan dihafal.
+
+Siapin sekali per terminal:
+
+```bash
+cd ~/Documents/Pribadi/server-from-scratch
+SSH_LAB="ssh -i .ssh/lab_ed25519 -o UserKnownHostsFile=.ssh/known_hosts"
+APP=$(multipass info sfs-app --format json | jq -r '.info["sfs-app"].ipv4[0]')
+BACKUP=$(multipass info sfs-backup --format json | jq -r '.info["sfs-backup"].ipv4[0]')
+echo "app=$APP backup=$BACKUP"
+```
+
+| Perintah | Fungsi |
+|---|---|
+| `$SSH_LAB deploy@$APP` | Masuk ke `sfs-app` |
+| `$SSH_LAB deploy@$BACKUP` | Masuk ke `sfs-backup` |
+| `$SSH_LAB deploy@$APP 'uptime; df -h /'` | Jalanin perintah tanpa masuk |
+| `scp -i .ssh/lab_ed25519 -o UserKnownHostsFile=.ssh/known_hosts FILE deploy@$APP:~` | Kirim file |
+| `multipass shell sfs-app` | Jalur darurat (kalau SSH kekunci) |
+| `multipass exec sfs-backup -- uptime` | Perintah lewat Multipass |
+| `cd ansible && ansible all -m command -a "uptime"` | Ke semua VM sekaligus |
+| `cd ansible && ansible app -m command -a "uptime"` | Ke grup `app` aja |
+| `cd ansible && ansible sfs-backup -b -m command -a "tail -5 /var/log/auth.log"` | Ke satu host, pakai sudo |
+| `cat ansible/inventory.ini` | Liat IP yang dipakai Ansible |
+| `make inventory` | Tulis ulang inventory kalau IP berubah |
+
+Ansible nggak butuh `$SSH_LAB`: key, user, dan `known_hosts` udah ditulis di
+`ansible/inventory.ini` sama `make up` / `make inventory`.
+
+---
+
 ## Multipass (ngatur VM)
 
 | Perintah | Fungsi |
