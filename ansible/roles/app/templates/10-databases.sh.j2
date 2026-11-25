@@ -1,0 +1,12 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Runs once, when the Postgres volume is empty. One database and one login
+# per service, so the app can't read n8n's data and the other way round.
+# Changing a password later means ALTER ROLE by hand (see the runbook).
+set -euo pipefail
+psql -v ON_ERROR_STOP=1 --username postgres <<EOSQL
+CREATE ROLE invoicing LOGIN PASSWORD '${APP_DB_PASSWORD}';
+CREATE DATABASE invoicing OWNER invoicing;
+CREATE ROLE n8n LOGIN PASSWORD '${N8N_DB_PASSWORD}';
+CREATE DATABASE n8n OWNER n8n;
+EOSQL

@@ -1,0 +1,36 @@
+---
+# The app server is the only one reachable on the web ports (Caddy).
+ufw_allowed_tcp_ports: [80, 443]
+
+# --- Domains and TLS --------------------------------------------------------
+# Lab: no public domain, so use sslip.io (10-97-0-5.sslip.io resolves to
+# 10.97.0.5) and Caddy's own internal CA. On a real VPS set base_domain to
+# your domain and tls_internal to false: Caddy then gets Let's Encrypt certs.
+base_domain: "{{ ansible_host | replace('.', '-') }}.sslip.io"
+tls_internal: true
+app_domain: "app.{{ base_domain }}"
+n8n_domain: "n8n.{{ base_domain }}"
+
+# --- Versions (images are pinned; bump on purpose, never "latest") ----------
+postgres_image: postgres:17.12-alpine
+caddy_image: caddy:2.11.9-alpine
+n8n_image: n8nio/n8n:2.49.5
+ollama_image: ollama/ollama:0.40.18
+
+# Local LLM. Smaller = faster and lighter, less accurate. Chosen by the
+# evaluation in package A; change here and run make deploy.
+ollama_model: qwen2.5:1.5b
+
+# --- App settings -----------------------------------------------------------
+app_tenant_signup_enabled: true
+app_overdue_zone: Asia/Jakarta
+
+# --- Secrets (values live in vault.yml, encrypted) --------------------------
+postgres_password: "{{ vault_postgres_password }}"
+app_db_password: "{{ vault_app_db_password }}"
+n8n_db_password: "{{ vault_n8n_db_password }}"
+jwt_secret: "{{ vault_jwt_secret }}"
+n8n_encryption_key: "{{ vault_n8n_encryption_key }}"
+platform_admin_email: "{{ vault_platform_admin_email }}"
+platform_admin_password: "{{ vault_platform_admin_password }}"
+anthropic_api_key: "{{ vault_anthropic_api_key }}"

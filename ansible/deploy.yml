@@ -1,0 +1,9 @@
+---
+# Deploy the app stack. Run with: make deploy
+# (site.yml must have run first: it hardens the host.)
+- name: Docker and the app stack
+  hosts: app
+  become: true
+  roles:
+    - docker
+    - app

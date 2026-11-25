@@ -1,0 +1,34 @@
+---
+# Ubuntu's own packages: security fixes arrive through unattended-upgrades.
+- name: Install Docker Engine and Compose
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, python3-docker]
+    state: present
+
+- name: Cap container log size so logs can't fill the disk
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "{{ docker_log_max_size }}", "max-file": "{{ docker_log_max_file }}" },
+        "live-restore": true
+      }
+  notify: Restart docker
+
+- name: Keep Docker running
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+# Membership of the docker group is effectively root. Only the automation user.
+- name: Let deploy run docker without sudo
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_users }}"

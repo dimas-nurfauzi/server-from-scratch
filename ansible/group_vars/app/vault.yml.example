@@ -1,0 +1,11 @@
+---
+# Shape of vault.yml (encrypted). scripts/vault-init.sh creates the real one
+# with random values. These are placeholders, not real secrets.
+vault_postgres_password: "change-me"
+vault_app_db_password: "change-me"
+vault_n8n_db_password: "change-me"
+vault_jwt_secret: "at-least-32-bytes-change-me-change-me"
+vault_n8n_encryption_key: "change-me"
+vault_platform_admin_email: "admin@example.com"
+vault_platform_admin_password: "change-me-12-chars-min"
+vault_anthropic_api_key: ""

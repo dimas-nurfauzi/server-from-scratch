@@ -1,0 +1,6 @@
+---
+stack_dir: /opt/stack
+# Set by `make deploy` from build/latest.env (or APP_VERSION=... WEB_VERSION=...).
+app_version: ""
+web_version: ""
+build_dir: "{{ playbook_dir }}/../build"
