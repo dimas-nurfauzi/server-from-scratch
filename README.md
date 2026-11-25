@@ -7,7 +7,20 @@ server can be rebuilt with one command.
 The app is [invoicing-saas](https://github.com/dimas-nurfauzi/invoicing-saas),
 a Spring Boot + PostgreSQL API.
 
-**Status:** work in progress. See the plan below.
+**Status:** work in progress. Steps 1 and 2 are done.
+
+## Quick start
+
+Needs Multipass, Ansible, make and jq on an Ubuntu host.
+
+```bash
+make up       # create the VMs and write the Ansible inventory
+make ping     # check Ansible can reach them
+make harden   # base setup + hardening (safe to re-run)
+make ssh HOST=sfs-app
+```
+
+Decisions and their reasons are in [docs/decisions](docs/decisions).
 
 ## Plan
 

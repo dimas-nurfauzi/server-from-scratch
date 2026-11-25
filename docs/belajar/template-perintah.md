@@ -18,6 +18,7 @@ Tinggal ganti yang di dalam `<...>`. Kurung sudutnya ikut dihapus.
 | `<PAKET>` | Nama paket apt | `tree` |
 | `<SERVICE>` | Nama service systemd | `ssh` |
 | `<KOMENTAR>` | Label key | `lab manual` |
+| `<PORT>` | Nomor port | `8080` |
 | `<ISI_KEY.PUB>` | Isi satu baris file `<KEY>.pub` | `ssh-ed25519 AAAA... lab manual` |
 | `<FILE_CONFIG>` | File config SSH | `ssh_config` |
 | `<ISI>` | Isi file | `halo` |
@@ -110,6 +111,27 @@ sudo journalctl -u <SERVICE> -n 20
 sudo tail -f /var/log/auth.log
 last -n 5
 sudo sshd -T | grep -i <KATA>
+sudo ufw status verbose
+sudo ufw allow <PORT>/tcp
+sudo ufw delete allow <PORT>/tcp
+sudo fail2ban-client status sshd
+sudo fail2ban-client set sshd unbanip <IP>
+```
+
+Buka blokir fail2ban dari laptop (kalau SSH lo sendiri keblokir):
+
+```bash
+multipass exec <VM> -- sudo fail2ban-client set sshd unbanip <IP>
+```
+
+## Ansible playbook
+
+```bash
+ansible-playbook site.yml
+ansible-playbook site.yml --check --diff
+ansible-playbook site.yml --limit <GRUP>
+ansible-playbook site.yml --syntax-check
+ansible-playbook site.yml --list-tasks
 ```
 
 ## Ansible
@@ -144,6 +166,9 @@ Di repo ini `-i <INVENTORY>` nggak perlu kalau dijalanin dari folder `ansible/`.
 ```bash
 make up
 make ping
+make harden
+make check
+make ssh HOST=<VM>
 make status
 make inventory
 make stop

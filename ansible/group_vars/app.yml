@@ -1,0 +1,3 @@
+---
+# The app server is the only one reachable on the web ports (Caddy, PR 3).
+ufw_allowed_tcp_ports: [80, 443]

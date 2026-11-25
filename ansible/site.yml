@@ -1,0 +1,8 @@
+---
+# Main playbook. Run with: make harden (or ansible-playbook site.yml)
+- name: Base system and hardening
+  hosts: all
+  become: true
+  roles:
+    - base
+    - hardening

@@ -1,0 +1,8 @@
+---
+ssh_allow_users: [deploy]
+ssh_extra_allow_users: []
+ufw_allowed_tcp_ports: []
+fail2ban_ignoreip: [127.0.0.1/8, "::1"]
+fail2ban_maxretry: 5
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m

@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# Loaded before 60-cloudimg-settings.conf; for sshd the first value wins.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowUsers {{ (ssh_allow_users + ssh_extra_allow_users) | join(' ') }}
+MaxAuthTries 3
+LoginGraceTime 20
+X11Forwarding no
+AllowAgentForwarding no
+ClientAliveInterval 300
+ClientAliveCountMax 2

@@ -1,0 +1,11 @@
+---
+timezone: UTC
+swap_size_mb: 1024
+swap_file: /swapfile
+base_packages:
+  - curl
+  - ca-certificates
+  - htop
+  - vim
+  - jq
+  - unzip

@@ -1,0 +1,18 @@
+---
+# Values for every host. Host- or environment-specific values go in the
+# inventory or a group file, never inside a role.
+
+timezone: UTC
+swap_size_mb: 1024
+
+# Users allowed to log in over SSH. The lab inventory sets
+# ssh_extra_allow_users=["ubuntu"] because `multipass shell` logs in as that
+# user (our emergency door into the VMs). Don't set it here: group_vars beat
+# inventory vars, so it would silently override the lab value.
+ssh_allow_users: [deploy]
+
+# Firewall: inbound TCP ports open to everyone. SSH (22) is always open.
+ufw_allowed_tcp_ports: []
+
+# fail2ban never bans these (add your office/VPN IP on a real server).
+fail2ban_ignoreip: [127.0.0.1/8, "::1"]

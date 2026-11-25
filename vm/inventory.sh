@@ -13,7 +13,9 @@ while read -r name _cpus _memory _disk group; do
   [[ -z "$name" || "$name" == \#* ]] && continue
   ip="$(multipass info "$name" --format json | jq -r --arg n "$name" '.info[$n].ipv4[0] // empty')"
   [[ -n "$ip" ]] || { echo "No IP for $name (is it running?)" >&2; exit 1; }
-  groups[$group]+="$name ansible_host=$ip"$'\n'
+  # ssh_extra_allow_users: `multipass shell` logs in as ubuntu, our emergency
+  # door into lab VMs. Set per host because :vars values are always strings.
+  groups[$group]+="$name ansible_host=$ip ssh_extra_allow_users='[\"ubuntu\"]'"$'\n'
 done < "$ROOT/vm/hosts.conf"
 
 {

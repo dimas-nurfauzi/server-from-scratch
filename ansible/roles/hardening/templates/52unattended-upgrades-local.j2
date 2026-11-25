@@ -1,0 +1,5 @@
+// {{ ansible_managed }}
+// Security updates only (Ubuntu's default origins). Never reboot on our own:
+// a reboot is a human decision.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
