@@ -28,9 +28,11 @@ and every deploy has to be repeatable and reversible.
    ufw (Docker adds its own iptables rules ahead of ufw's; verified in the
    lab with a throwaway container on port 9999). Postgres, the app, n8n and
    Ollama are reachable only on the internal Compose network.
-6. **Caddy blocks `/actuator/*` except health.** The app exposes
-   `/actuator/prometheus` to any logged-in tenant user; until that is fixed
-   in the app (package A), the proxy keeps it inside the server.
+6. **Caddy never proxies actuator.** Public probes are `/livez` and
+   `/readyz` on the app's main port. Since the app's fix for exposed metrics
+   (actuator moved to management port 8081, never published), `/actuator*`
+   is still refused at the proxy as a second layer, e.g. after a rollback to
+   an older app version.
 7. **One Postgres, one database and one login per service** (`invoicing`,
    `n8n`), created by an init script on first start. One thing to back up,
    but the app can't read n8n's data or the other way round.

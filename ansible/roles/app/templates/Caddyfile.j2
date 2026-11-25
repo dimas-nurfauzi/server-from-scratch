@@ -19,10 +19,12 @@
 	import security_headers
 	encode zstd gzip
 
-	# Health checks are public; every other actuator endpoint (metrics,
-	# prometheus) stays inside the server.
-	@health path /actuator/health /actuator/health/*
-	handle @health {
+	# Liveness/readiness probes are public. Actuator (metrics) lives on the
+	# app's management port 8081, which Caddy never proxies; /actuator is
+	# also refused here in case an older app version still serves it.
+	# Named matcher: an inline path matcher takes a single path only.
+	@probes path /livez /readyz
+	handle @probes {
 		reverse_proxy app:8080
 	}
 	handle /actuator* {

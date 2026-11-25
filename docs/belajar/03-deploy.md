@@ -177,7 +177,7 @@ lab nggak punya domain publik. Klik *Advanced → Proceed*.
 
 ```bash
 A=$(make -s urls | head -1)
-curl -sk $A/actuator/health/readiness          # {"status":"UP"}
+curl -sk $A/readyz                             # {"status":"UP"}
 curl -sk -o /dev/null -w "%{http_code}\n" $A/actuator/prometheus   # 404
 curl -sk -o /dev/null -w "%{http_code}\n" $A/api/invoices          # 401 (butuh login)
 ```
@@ -339,7 +339,7 @@ Model disimpan di volume `ollama`, jadi nggak hilang waktu container dibikin
 ulang.
 
 **8. Smoke test.** Ansible manggil
-`https://app.<domain>/actuator/health/readiness` dari server, lewat Caddy,
+`https://app.<domain>/readyz` dari server, lewat Caddy,
 persis kayak browser. Diulang sampai 30× tiap 5 detik. Kalau backend gagal
 start (misalnya password database salah), deploy-nya **gagal di sini**, bukan
 dianggap sukses.
@@ -398,9 +398,9 @@ dari laptop, pakai SSH tunnel (lihat bagian 4).
 }
 
 app.<domain> {
-	@health path /actuator/health /actuator/health/*
-	handle @health   { reverse_proxy app:8080 }
-	handle /actuator* { respond 404 }          # metrics/prometheus nggak keluar
+	@probes path /livez /readyz
+	handle @probes { reverse_proxy app:8080 }          # probe publik
+	handle /actuator*     { respond 404 }              # metrics nggak keluar
 	handle /api/*     { reverse_proxy app:8080 }
 	handle {
 		root * /srv/web/current
@@ -414,15 +414,24 @@ n8n.<domain> {
 }
 ```
 
-- `handle` dicek berurutan, yang pertama cocok menang. Makanya `@health`
-  ditaruh sebelum blokir `/actuator*`.
+- `handle` dicek berurutan, yang pertama cocok menang.
+- ⚠️ Matcher path yang ditulis langsung (`handle /livez /readyz`) cuma nerima
+  **satu** path. Path kedua diam-diam diabaikan, dan `/readyz` jatuh ke
+  frontend (halaman React, status 200). Pakai named matcher (`@probes path
+  ...`). Makanya smoke test ngecek **isi** respons (`"status":"UP"`), bukan
+  cuma status 200.
+- **Update setelah Paket A1:** actuator di app pindah ke port 8081 (port
+  manajemen) yang nggak di-proxy Caddy. Probe publiknya jadi `/livez` dan
+  `/readyz` di port 8080. Prometheus nanti scrape `app:8081` dari jaringan
+  internal.
 - Tanpa `local_certs` dan dengan domain asli, Caddy otomatis minta sertifikat
   Let's Encrypt dan memperpanjangnya sendiri. HTTP → HTTPS juga otomatis (308).
 - Header keamanan (HSTS, `nosniff`) ditambah di semua site, dan header
   `Server` dihapus.
-- **Kenapa `/actuator/prometheus` diblokir di sini?** Di app, endpoint itu
-  bisa dibaca semua user tenant yang login. Benerin di kode itu tugas Paket A.
-  Sementara itu Caddy jadi lapis pertahanan kedua.
+- **Kenapa `/actuator` tetap diblokir di Caddy?** Dulu `/actuator/prometheus`
+  bisa dibaca semua user tenant yang login. Paket A1 udah benerin di kode
+  (port terpisah), tapi blokir di Caddy tetap dipasang sebagai lapis kedua,
+  misalnya kalau ada yang rollback ke versi app lama.
 
 ### `10-databases.sh.j2`
 
@@ -480,11 +489,19 @@ Buka `http://localhost:3000` di laptop.
 
 | Error | Penyebab | Solusi |
 |---|---|---|
-| `Unsupported parameters for (community.docker.docker_compose_v2) module: wait, wait_timeout` | Collection `community.docker` di laptop versi 3.7, opsi `wait` baru ada di versi lebih baru | Opsinya dihapus. Readiness dicek lewat task `uri` ke `/actuator/health/readiness` |
+| `Unsupported parameters for (community.docker.docker_compose_v2) module: wait, wait_timeout` | Collection `community.docker` di laptop versi 3.7, opsi `wait` baru ada di versi lebih baru | Opsinya dihapus. Readiness dicek lewat task `uri` ke `/readyz` |
 | `Start the stack` selalu `changed` walaupun nggak ada yang berubah | Versi 3.7 ngitung status "Waiting" (nunggu Postgres sehat) sebagai perubahan | `changed_when` yang ngabaikan aksi `Waiting` |
 | `template error ... unexpected '.'` waktu `ansible -a "docker ps --format '{{.Names}}'"` | `{{ }}` dibaca Ansible sebagai Jinja2 | Jangan pakai `--format` Go template lewat Ansible ad-hoc, atau jalanin lewat `make ssh` |
 | Browser: "koneksi tidak aman" | Sertifikat dari CA internal Caddy | Wajar di lab |
 | Backend nggak siap, deploy gagal di `Wait until the backend is ready` | Biasanya password DB atau `JWT_SECRET` salah | `docker compose logs app` di server |
+
+**Jebakan bind mount satu file (ketemu waktu Paket A1).** Awalnya compose
+nge-mount `./Caddyfile:/etc/caddy/Caddyfile`. Ansible ngubah file dengan cara
+nulis file baru lalu *rename* (inode baru), sedangkan bind mount satu file
+nempel ke inode lama. Akibatnya container terus baca Caddyfile lama, dan
+`caddy reload` bilang `config is unchanged`. Solusinya: mount **folder**
+(`./caddy:/etc/caddy`). Gejala yang sama bisa kena ke file config apa pun
+yang di-mount satu-satu.
 
 Satu kasus pinggir yang perlu diinget: kalau `Caddyfile` berubah tapi deploy
 gagal **sebelum** langkah reload Caddy, run berikutnya nggak tahu Caddyfile
@@ -497,7 +514,7 @@ pernah berubah. Benerinnya: `docker compose exec caddy caddy reload --config
 |---|---|
 | `make deploy` kedua | `changed=0` ✅ |
 | Frontend `/` dan route `/invoices` | 200 ✅ |
-| `/actuator/health/readiness` | `{"status":"UP"}` ✅ |
+| `/readyz` | `{"status":"UP"}` ✅ |
 | `/actuator/prometheus` (tanpa dan dengan token) | 404 ✅ |
 | `/api/invoices` tanpa token | 401 ✅ |
 | Signup tenant → login → `/api/invoices` pakai token | 201 → token → 200 ✅ |

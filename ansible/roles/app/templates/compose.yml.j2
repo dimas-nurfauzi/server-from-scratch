@@ -86,7 +86,9 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The folder, not the file: Ansible replaces the file (new inode), and a
+      # single-file bind mount would keep showing the old one.
+      - ./caddy:/etc/caddy:ro
       - ./web:/srv/web:ro
       - caddy-data:/data
       - caddy-config:/config

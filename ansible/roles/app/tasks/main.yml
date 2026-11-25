@@ -17,6 +17,7 @@
     - "{{ stack_dir }}"
     - "{{ stack_dir }}/web"
     - "{{ stack_dir }}/postgres-init"
+    - "{{ stack_dir }}/caddy"
 
 # --- Backend image: copied and loaded only if this version isn't there yet --
 - name: Is this backend version already on the server?
@@ -79,11 +80,16 @@
 - name: Write the Caddyfile
   ansible.builtin.template:
     src: Caddyfile.j2
-    dest: "{{ stack_dir }}/Caddyfile"
+    dest: "{{ stack_dir }}/caddy/Caddyfile"
     owner: root
     group: root
     mode: "0644"
   register: caddyfile
+
+- name: Remove the old single-file Caddyfile (now in caddy/)
+  ansible.builtin.file:
+    path: "{{ stack_dir }}/Caddyfile"
+    state: absent
 
 - name: Write the Compose file
   ansible.builtin.template:
@@ -129,13 +135,23 @@
 # --- Smoke test through Caddy, like a browser would -------------------------
 - name: Wait until the backend is ready
   ansible.builtin.uri:
-    url: "https://{{ app_domain }}/actuator/health/readiness"
+    url: "https://{{ app_domain }}/readyz"
     validate_certs: "{{ not tls_internal }}"
+    return_content: true
   register: ready
-  until: ready.status == 200
+  # Check the body too: a wrong proxy route would serve the React index.html with a 200.
+  until: ready.status == 200 and ready.json is defined and ready.json.status == 'UP'
+  failed_when: false
   retries: 30
   delay: 5
   changed_when: false
+
+- name: Fail if the backend never became ready
+  ansible.builtin.assert:
+    that:
+      - ready.json is defined
+      - ready.json.status == 'UP'
+    fail_msg: "/readyz did not answer {\"status\":\"UP\"} (got HTTP {{ ready.status }}). Check: docker compose logs app caddy"
 
 - name: Remove old frontend versions (keep the last 3)
   ansible.builtin.shell: |
