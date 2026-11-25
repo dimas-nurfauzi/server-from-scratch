@@ -23,7 +23,7 @@ ai_provider: ollama
 
 # Local LLM. Smaller = faster and lighter, less accurate. Chosen by the
 # evaluation in package A; change here and run make deploy.
-ollama_model: qwen2.5:1.5b
+ollama_model: qwen2.5:3b
 
 # --- App settings -----------------------------------------------------------
 app_tenant_signup_enabled: true
