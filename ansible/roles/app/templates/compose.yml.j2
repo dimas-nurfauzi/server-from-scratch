@@ -28,6 +28,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      ollama:
+        condition: service_started
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/invoicing
       DB_USERNAME: invoicing
@@ -39,6 +41,9 @@ services:
       PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL}
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AI_PROVIDER: {{ ai_provider }}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: {{ ollama_model }}
     mem_limit: 768m
 
   n8n:

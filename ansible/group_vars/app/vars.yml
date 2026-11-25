@@ -17,6 +17,10 @@ caddy_image: caddy:2.11.9-alpine
 n8n_image: n8nio/n8n:2.49.5
 ollama_image: ollama/ollama:0.40.18
 
+# AI drafts: "ollama" = the local model below (nothing leaves the server,
+# no API cost) or "claude" (needs vault_anthropic_api_key).
+ai_provider: ollama
+
 # Local LLM. Smaller = faster and lighter, less accurate. Chosen by the
 # evaluation in package A; change here and run make deploy.
 ollama_model: qwen2.5:1.5b
