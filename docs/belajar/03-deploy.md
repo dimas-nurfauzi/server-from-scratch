@@ -466,7 +466,7 @@ PR 6).
 | Pemakaian RAM/CPU | `docker stats --no-stream` |
 | Masuk ke Postgres | `docker compose exec postgres psql -U postgres -d invoicing` |
 | Restart satu service | `docker compose restart app` |
-| Tes Ollama dari dalam | `docker compose exec ollama ollama run qwen2.5:1.5b "halo"` |
+| Tes Ollama dari dalam | `docker compose exec ollama ollama run qwen2.5:3b "halo"` |
 
 `deploy` udah ada di grup `docker`, jadi `docker` jalan tanpa `sudo` (setelah
 login ulang).

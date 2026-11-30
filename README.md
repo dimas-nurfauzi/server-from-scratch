@@ -10,7 +10,7 @@ a Spring Boot + PostgreSQL API.
 **Status:** work in progress. Steps 1–3 are done.
 
 The server also runs [n8n](https://n8n.io) for workflow automation and a
-local LLM ([Ollama](https://ollama.com), `qwen2.5:1.5b`), so business data
+local LLM ([Ollama](https://ollama.com), `qwen2.5:3b`), so business data
 doesn't have to leave the server.
 
 ## Quick start

@@ -22,7 +22,7 @@ Tinggal ganti yang di dalam `<...>`. Kurung sudutnya ikut dihapus.
 | `<SHA>` | Versi build (git SHA, liat `ls build/`) | `e3c30deaebd8` |
 | `<SERVICE>` | Service di Compose | `app` |
 | `<DATABASE>` | Database Postgres | `invoicing` |
-| `<MODEL>` | Model Ollama | `qwen2.5:1.5b` |
+| `<MODEL>` | Model Ollama | `qwen2.5:3b` |
 | `<PROMPT>` | Teks buat LLM | `halo` |
 | `<ISI_KEY.PUB>` | Isi satu baris file `<KEY>.pub` | `ssh-ed25519 AAAA... lab manual` |
 | `<FILE_CONFIG>` | File config SSH | `ssh_config` |

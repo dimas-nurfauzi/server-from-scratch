@@ -38,9 +38,11 @@ and every deploy has to be repeatable and reversible.
    but the app can't read n8n's data or the other way round.
 8. **Secrets in Ansible Vault,** rendered to a root-only `.env` (0600) that
    Compose reads. `compose.yml` itself has no secrets.
-9. **Local LLM: Ollama with `qwen2.5:1.5b`,** internal only, model pulled
-   once into a volume. Small enough for a 5 GB VM on CPU; the model name is a
-   variable so package A can pick one from evaluation results.
+9. **Local LLM: Ollama with `qwen2.5:3b`,** internal only, model pulled
+   once into a volume. Started with `qwen2.5:1.5b`; switched to `qwen2.5:3b`
+   after the evaluation in invoicing-saas (`docs/ai-evaluation.md`): 93% of
+   fields right vs 87%, every draft valid. It fits the 5 GB VM on CPU, and
+   the model name is a variable.
 10. **Image versions are pinned** (`postgres:17.12-alpine`,
     `caddy:2.11.9-alpine`, `n8nio/n8n:2.49.5`, `ollama/ollama:0.40.18`).
     Updates are deliberate changes, never `latest`.
@@ -77,3 +79,5 @@ and every deploy has to be repeatable and reversible.
 - `qwen2.5:1.5b` on 4 vCPUs: about 39 tokens/s, 2.5 s for a short extraction.
   First test already showed a wrong value ("@1,5jt" read as 15,000,000),
   which is what the evaluation in package A is for.
+- `qwen2.5:3b` after the switch: about 6 s per draft (20 s for the first,
+  which loads the model), Ollama using 2.2 GB of its 2.5 GB limit.
