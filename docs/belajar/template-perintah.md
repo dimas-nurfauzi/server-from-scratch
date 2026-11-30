@@ -18,6 +18,12 @@ Tinggal ganti yang di dalam `<...>`. Kurung sudutnya ikut dihapus.
 | `<PAKET>` | Nama paket apt | `tree` |
 | `<SERVICE>` | Nama service systemd | `ssh` |
 | `<KOMENTAR>` | Label key | `lab manual` |
+| `<PORT>` | Nomor port | `8080` |
+| `<SHA>` | Versi build (git SHA, liat `ls build/`) | `e3c30deaebd8` |
+| `<SERVICE>` | Service di Compose | `app` |
+| `<DATABASE>` | Database Postgres | `invoicing` |
+| `<MODEL>` | Model Ollama | `qwen2.5:3b` |
+| `<PROMPT>` | Teks buat LLM | `halo` |
 | `<ISI_KEY.PUB>` | Isi satu baris file `<KEY>.pub` | `ssh-ed25519 AAAA... lab manual` |
 | `<FILE_CONFIG>` | File config SSH | `ssh_config` |
 | `<ISI>` | Isi file | `halo` |
@@ -110,6 +116,55 @@ sudo journalctl -u <SERVICE> -n 20
 sudo tail -f /var/log/auth.log
 last -n 5
 sudo sshd -T | grep -i <KATA>
+sudo ufw status verbose
+sudo ufw allow <PORT>/tcp
+sudo ufw delete allow <PORT>/tcp
+sudo fail2ban-client status sshd
+sudo fail2ban-client set sshd unbanip <IP>
+```
+
+Buka blokir fail2ban dari laptop (kalau SSH lo sendiri keblokir):
+
+```bash
+multipass exec <VM> -- sudo fail2ban-client set sshd unbanip <IP>
+```
+
+## Docker Compose (di dalam server, folder `/opt/stack`)
+
+```bash
+cd /opt/stack
+docker compose ps
+docker compose logs -f <SERVICE>
+docker compose logs --tail 50 <SERVICE>
+docker compose restart <SERVICE>
+docker compose exec <SERVICE> <PERINTAH>
+docker compose exec postgres psql -U postgres -d <DATABASE>
+docker compose exec ollama ollama list
+docker compose exec ollama ollama run <MODEL> "<PROMPT>"
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+docker stats --no-stream
+docker images
+```
+
+`<SERVICE>` = `app`, `postgres`, `n8n`, `ollama`, `caddy`.
+
+## Ansible Vault
+
+```bash
+ansible-vault view group_vars/app/vault.yml
+ansible-vault edit group_vars/app/vault.yml
+ansible-vault encrypt <FILE>
+ansible-vault decrypt <FILE> --output -
+```
+
+## Ansible playbook
+
+```bash
+ansible-playbook site.yml
+ansible-playbook site.yml --check --diff
+ansible-playbook site.yml --limit <GRUP>
+ansible-playbook site.yml --syntax-check
+ansible-playbook site.yml --list-tasks
 ```
 
 ## Ansible
@@ -144,6 +199,15 @@ Di repo ini `-i <INVENTORY>` nggak perlu kalau dijalanin dari folder `ansible/`.
 ```bash
 make up
 make ping
+make harden
+make check
+make vault
+make vault-edit
+make build
+make deploy
+make deploy APP_VERSION=<SHA> WEB_VERSION=<SHA>
+make urls
+make ssh HOST=<VM>
 make status
 make inventory
 make stop

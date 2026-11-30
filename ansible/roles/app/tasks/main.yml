@@ -1,0 +1,167 @@
+---
+- name: Check the versions to deploy were given
+  ansible.builtin.assert:
+    that:
+      - app_version | length > 0
+      - web_version | length > 0
+    fail_msg: "No version given. Run `make build` first, or pass APP_VERSION and WEB_VERSION."
+
+- name: Create the stack folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ stack_dir }}"
+    - "{{ stack_dir }}/web"
+    - "{{ stack_dir }}/postgres-init"
+    - "{{ stack_dir }}/caddy"
+
+# --- Backend image: copied and loaded only if this version isn't there yet --
+- name: Is this backend version already on the server?
+  community.docker.docker_image_info:
+    name: "invoicing-saas:{{ app_version }}"
+  register: app_image
+
+- name: Ship and load the backend image
+  when: app_image.images | length == 0
+  block:
+    - name: Copy the image archive
+      ansible.builtin.copy:
+        src: "{{ build_dir }}/invoicing-saas-{{ app_version }}.tar.gz"
+        dest: "/tmp/invoicing-saas-{{ app_version }}.tar.gz"
+        mode: "0600"
+
+    - name: Load the image into Docker
+      community.docker.docker_image_load:
+        path: "/tmp/invoicing-saas-{{ app_version }}.tar.gz"
+
+  always:
+    - name: Remove the archive
+      ansible.builtin.file:
+        path: "/tmp/invoicing-saas-{{ app_version }}.tar.gz"
+        state: absent
+
+# --- Frontend: one folder per version, "current" points at the live one -----
+- name: Copy the frontend bundle
+  ansible.builtin.copy:
+    src: "{{ build_dir }}/web-{{ web_version }}/"
+    dest: "{{ stack_dir }}/web/{{ web_version }}/"
+    owner: root
+    group: root
+    mode: u=rwX,g=rX,o=rX
+
+- name: Point "current" at this frontend version
+  ansible.builtin.file:
+    src: "{{ web_version }}"
+    dest: "{{ stack_dir }}/web/current"
+    state: link
+    force: true
+
+# --- Config files -----------------------------------------------------------
+- name: Write the database init script (runs only on an empty database)
+  ansible.builtin.template:
+    src: 10-databases.sh.j2
+    dest: "{{ stack_dir }}/postgres-init/10-databases.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the secrets file (root only)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ stack_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Write the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ stack_dir }}/caddy/Caddyfile"
+    owner: root
+    group: root
+    mode: "0644"
+  register: caddyfile
+
+- name: Remove the old single-file Caddyfile (now in caddy/)
+  ansible.builtin.file:
+    path: "{{ stack_dir }}/Caddyfile"
+    state: absent
+
+- name: Write the Compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ stack_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# --- Start (only what changed is recreated) ---------------------------------
+- name: Start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_dir }}"
+    state: present
+    pull: missing
+  register: compose
+  # community.docker 3.7 reports "Waiting" (for postgres to be healthy) as a
+  # change even when nothing was created or recreated. Ignore those.
+  changed_when: compose.actions | rejectattr('status', 'equalto', 'Waiting') | list | length > 0
+  # Readiness is checked below through Caddy (3.7 has no `wait` option).
+
+# Caddy reads its config at start; reload it in place when only the file changed.
+- name: Reload Caddy after a Caddyfile change
+  ansible.builtin.command:
+    cmd: docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+    chdir: "{{ stack_dir }}"
+  when: caddyfile is changed
+
+# --- Local LLM model (downloaded once, kept in a volume) --------------------
+- name: Which models does Ollama have?
+  ansible.builtin.command:
+    cmd: docker compose exec -T ollama ollama list
+    chdir: "{{ stack_dir }}"
+  register: ollama_models
+  changed_when: false
+
+- name: Download the model
+  ansible.builtin.command:
+    cmd: "docker compose exec -T ollama ollama pull {{ ollama_model }}"
+    chdir: "{{ stack_dir }}"
+  when: ollama_model not in ollama_models.stdout
+
+# --- Smoke test through Caddy, like a browser would -------------------------
+- name: Wait until the backend is ready
+  ansible.builtin.uri:
+    url: "https://{{ app_domain }}/readyz"
+    validate_certs: "{{ not tls_internal }}"
+    return_content: true
+  register: ready
+  # Check the body too: a wrong proxy route would serve the React index.html with a 200.
+  until: ready.status == 200 and ready.json is defined and ready.json.status == 'UP'
+  failed_when: false
+  retries: 30
+  delay: 5
+  changed_when: false
+
+- name: Fail if the backend never became ready
+  ansible.builtin.assert:
+    that:
+      - ready.json is defined
+      - ready.json.status == 'UP'
+    fail_msg: "/readyz did not answer {\"status\":\"UP\"} (got HTTP {{ ready.status }}). Check: docker compose logs app caddy"
+
+- name: Remove old frontend versions (keep the last 3)
+  ansible.builtin.shell: |
+    set -o pipefail
+    cd {{ stack_dir }}/web
+    old=$(ls -1t --ignore=current | tail -n +4)
+    [ -z "$old" ] && exit 0
+    echo "$old" | xargs -r -- rm -r --
+    echo removed
+  args:
+    executable: /bin/bash
+  register: web_prune
+  changed_when: "'removed' in web_prune.stdout"

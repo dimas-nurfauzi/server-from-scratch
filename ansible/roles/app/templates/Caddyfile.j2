@@ -1,0 +1,49 @@
+# {{ ansible_managed }}
+{
+{% if tls_internal %}
+	# Lab: no public domain, so certificates come from Caddy's own CA.
+	local_certs
+{% endif %}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{{ app_domain }} {
+	import security_headers
+	encode zstd gzip
+
+	# Liveness/readiness probes are public. Actuator (metrics) lives on the
+	# app's management port 8081, which Caddy never proxies; /actuator is
+	# also refused here in case an older app version still serves it.
+	# Named matcher: an inline path matcher takes a single path only.
+	@probes path /livez /readyz
+	handle @probes {
+		reverse_proxy app:8080
+	}
+	handle /actuator* {
+		respond 404
+	}
+
+	handle /api/* {
+		reverse_proxy app:8080
+	}
+
+	# The React app: real files, else index.html (client-side routes).
+	handle {
+		root * /srv/web/current
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{{ n8n_domain }} {
+	import security_headers
+	reverse_proxy n8n:5678
+}

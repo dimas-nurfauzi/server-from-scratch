@@ -1,0 +1,107 @@
+# {{ ansible_managed }}
+# Secrets come from .env next to this file (root-only, written by Ansible).
+# Only Caddy publishes ports. Everything else is reachable only on the
+# internal Compose network: published container ports bypass ufw.
+name: stack
+
+services:
+  postgres:
+    image: {{ postgres_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
+
+  app:
+    image: invoicing-saas:{{ app_version }}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/invoicing
+      DB_USERNAME: invoicing
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      SPRINGDOC_ENABLED: "false"
+      TENANT_SIGNUP_ENABLED: "{{ app_tenant_signup_enabled | string | lower }}"
+      OVERDUE_ZONE: {{ app_overdue_zone }}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AI_PROVIDER: {{ ai_provider }}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: {{ ollama_model }}
+    mem_limit: 768m
+
+  n8n:
+    image: {{ n8n_image }}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_HOST: {{ n8n_domain }}
+      N8N_PROTOCOL: https
+      N8N_PORT: "5678"
+      WEBHOOK_URL: https://{{ n8n_domain }}/
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    mem_limit: 1g
+
+  ollama:
+    image: {{ ollama_image }}
+    restart: unless-stopped
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama:/root/.ollama
+    mem_limit: 2560m
+
+  caddy:
+    image: {{ caddy_image }}
+    restart: unless-stopped
+    depends_on: [app, n8n]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # The folder, not the file: Ansible replaces the file (new inode), and a
+      # single-file bind mount would keep showing the old one.
+      - ./caddy:/etc/caddy:ro
+      - ./web:/srv/web:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+
+volumes:
+  pgdata:
+  n8n-data:
+  ollama:
+  caddy-data:
+  caddy-config:

@@ -7,7 +7,30 @@ server can be rebuilt with one command.
 The app is [invoicing-saas](https://github.com/dimas-nurfauzi/invoicing-saas),
 a Spring Boot + PostgreSQL API.
 
-**Status:** work in progress. See the plan below.
+**Status:** work in progress. Steps 1–3 are done.
+
+The server also runs [n8n](https://n8n.io) for workflow automation and a
+local LLM ([Ollama](https://ollama.com), `qwen2.5:3b`), so business data
+doesn't have to leave the server.
+
+## Quick start
+
+Needs Multipass, Ansible, Docker, make, jq and openssl on an Ubuntu host, and
+the app repos checked out next to this one (`../invoicing-saas`,
+`../invoicing-saas-web`).
+
+```bash
+make up       # create the VMs and write the Ansible inventory
+make harden   # base setup + hardening (creates the lab secrets on first run)
+make build    # backend image + frontend bundle from the app repos' HEAD
+make deploy   # Docker, Postgres, app, n8n, Ollama, Caddy (HTTPS)
+make urls     # where to open it
+make ssh HOST=sfs-app
+```
+
+Roll back with `make deploy APP_VERSION=<sha> WEB_VERSION=<sha>`.
+
+Decisions and their reasons are in [docs/decisions](docs/decisions).
 
 ## Plan
 
