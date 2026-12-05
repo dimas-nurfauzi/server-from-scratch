@@ -2,3 +2,8 @@
 # The app server logs in as this user to store backups (SFTP only, chrooted;
 # see roles/backup_target). Listed here so the hardening role lets it in.
 ssh_allow_users: [deploy, restic]
+
+# --- Monitoring (roles/monitoring) ------------------------------------------
+# This server also watches the app server from outside. Alerts go nowhere by
+# default (the lab): set alert_telegram_* or alert_email_* (secrets in
+# vault.yml) to get messages. See roles/monitoring/defaults/main.yml.

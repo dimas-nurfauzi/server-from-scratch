@@ -1,0 +1,138 @@
+---
+# --- Prometheus, Alertmanager, blackbox exporter (Ubuntu packages) ----------
+- name: Install Prometheus, Alertmanager and the blackbox exporter
+  ansible.builtin.apt:
+    name: [prometheus, prometheus-alertmanager, prometheus-blackbox-exporter]
+    state: present
+    install_recommends: false
+    # unattended-upgrades may hold the lock on a fresh server
+    lock_timeout: 600
+
+- name: Set the command-line options (localhost only)
+  ansible.builtin.template:
+    src: "default-{{ item.name }}.j2"
+    dest: "/etc/default/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { name: prometheus, handler: Restart prometheus }
+    - { name: prometheus-alertmanager, handler: Restart alertmanager }
+    - { name: prometheus-blackbox-exporter, handler: Restart blackbox }
+  notify: "{{ item.handler }}"
+
+- name: Write the Prometheus config and alert rules (checked before use)
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/prometheus/{{ item }}"
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: "{{ 'promtool check config %s' if item == 'prometheus.yml' else 'promtool check rules %s' }}"
+  loop: [alerts.yml, prometheus.yml]
+  notify: Reload prometheus
+
+- name: Write the Alertmanager config (checked before use)
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: amtool check-config %s
+  notify: Restart alertmanager
+
+- name: Write the blackbox exporter config
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: /etc/prometheus/blackbox.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+  notify: Restart blackbox
+
+- name: Keep them running
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [prometheus, prometheus-alertmanager, prometheus-blackbox-exporter]
+
+# --- Grafana (vendor apt repo: not in Ubuntu's archive) ---------------------
+- name: Add Grafana's signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Grafana's apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    filename: grafana
+    state: present
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    # unattended-upgrades may hold the lock on a fresh server
+    lock_timeout: 600
+
+- name: Configure Grafana (localhost only, no sign-up, no phoning home)
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart grafana
+
+- name: Provision the Prometheus data source and the dashboard
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+  loop:
+    - { src: grafana-datasource.yml.j2, dest: /etc/grafana/provisioning/datasources/prometheus.yml }
+    - { src: grafana-dashboards.yml.j2, dest: /etc/grafana/provisioning/dashboards/stack.yml }
+  notify: Restart grafana
+
+- name: Create the dashboards folder
+  ansible.builtin.file:
+    path: /var/lib/grafana/dashboards
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0750"
+
+- name: Install the dashboard
+  ansible.builtin.copy:
+    src: stack-dashboard.json
+    dest: /var/lib/grafana/dashboards/stack.json
+    owner: root
+    group: grafana
+    mode: "0640"
+
+- name: Keep Grafana running
+  ansible.builtin.systemd_service:
+    name: grafana-server
+    enabled: true
+    state: started
+
+- name: Apply config changes now
+  ansible.builtin.meta: flush_handlers
+
+# --- Smoke test -------------------------------------------------------------
+- name: Wait until Prometheus scrapes every target
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/api/v1/targets?state=active
+    return_content: true
+  register: targets
+  until: targets.json.data.activeTargets | rejectattr('health', 'equalto', 'up') | list | length == 0
+  retries: 12
+  delay: 10
+  changed_when: false

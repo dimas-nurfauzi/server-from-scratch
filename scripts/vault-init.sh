@@ -58,3 +58,6 @@ ensure_secrets "$ROOT/ansible/group_vars/app/vault.yml" \
   vault_platform_admin_password=RANDOM:24 \
   vault_anthropic_api_key= \
   vault_restic_password=RANDOM:48
+
+ensure_secrets "$ROOT/ansible/group_vars/backup/vault.yml" \
+  vault_grafana_admin_password=RANDOM:24

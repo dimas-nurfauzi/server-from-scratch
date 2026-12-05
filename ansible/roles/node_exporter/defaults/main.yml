@@ -1,0 +1,6 @@
+---
+node_exporter_port: 9100
+# Where backup scripts write their metrics (Ubuntu's default folder).
+node_exporter_textfile_dir: /var/lib/prometheus/node-exporter
+# Servers allowed to scrape this one (the monitoring server).
+node_exporter_allowed_from: "{{ groups['backup'] | map('extract', hostvars, 'ansible_host') | list }}"
