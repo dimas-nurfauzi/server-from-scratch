@@ -1,0 +1,33 @@
+---
+# Backups. Run with: make backup-setup (after make harden and make deploy).
+# The app server pushes encrypted restic backups over SFTP to the backup
+# server. The backup server never holds the restic password, so it can't read
+# the backups; it only keeps root-owned copies the app server can't delete.
+
+# Play 1: the app server's SSH key for the backup server (created once).
+- name: Backup key on the app server
+  hosts: app
+  become: true
+  tasks:
+    - name: Create the backup SSH key (root only)
+      community.crypto.openssh_keypair:
+        path: /root/.ssh/backup_ed25519
+        type: ed25519
+        comment: "restic@{{ inventory_hostname }}"
+      register: backup_key
+
+# Play 2: the SFTP target, which needs that key. hardening runs first so
+# sshd's AllowUsers includes the backup user (group_vars/backup/vars.yml).
+- name: Backup target
+  hosts: backup
+  become: true
+  roles:
+    - hardening
+    - backup_target
+
+# Play 3: restic, the backup job and the restore script.
+- name: Backup client
+  hosts: app
+  become: true
+  roles:
+    - backup_client

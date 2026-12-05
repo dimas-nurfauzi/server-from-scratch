@@ -1,0 +1,19 @@
+---
+stack_dir: /opt/stack
+# What is backed up: one pg_dump per database (+ roles), and the n8n data
+# folder (its config file holds the key that decrypts n8n's credentials).
+# Ollama models, Caddy certificates and images are re-created by a deploy.
+backup_databases: [invoicing, n8n]
+backup_n8n_data: /var/lib/docker/volumes/stack_n8n-data/_data
+backup_dump_dir: /var/backups/stack
+# Daily at 02:00 UTC, up to 30 minutes later (spreads load on shared storage).
+backup_on_calendar: "*-*-* 02:00:00"
+backup_randomized_delay: 30m
+# Retention: 7 daily, 4 weekly, 6 monthly snapshots.
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 6
+# Snapshots are tagged with this host name, not the VM's, so a rebuilt
+# server (or a new one) finds them.
+backup_restic_host: stack
+backup_metrics_dir: /var/lib/prometheus/node-exporter

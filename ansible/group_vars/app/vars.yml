@@ -38,3 +38,15 @@ n8n_encryption_key: "{{ vault_n8n_encryption_key }}"
 platform_admin_email: "{{ vault_platform_admin_email }}"
 platform_admin_password: "{{ vault_platform_admin_password }}"
 anthropic_api_key: "{{ vault_anthropic_api_key }}"
+
+# --- Backups (restic over SFTP, see docs/decisions/0003-backups.md) ---------
+# Lab: the backup VM. Production: e.g. a Hetzner Storage Box (port 23), with
+# backup_sftp_host_key set to its host key.
+backup_sftp_host: "{{ hostvars[groups['backup'][0]].ansible_host }}"
+backup_sftp_port: 22
+backup_sftp_user: restic
+backup_repo_path: /restic
+# "<type> <base64>" of the SFTP server's host key, pinned in known_hosts.
+# Lab: read from the backup VM by backup.yml.
+backup_sftp_host_key: "{{ hostvars[groups['backup'][0]].backup_host_key }}"
+restic_password: "{{ vault_restic_password }}"

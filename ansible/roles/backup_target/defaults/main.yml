@@ -1,0 +1,14 @@
+---
+backup_user: restic
+# Chroot for the SFTP user: must be owned by root and not writable by others.
+# The restic repository is the "restic" folder inside it.
+backup_chroot: /srv/backup
+# Root-only daily copies of the repository, out of the SFTP user's reach.
+backup_snapshot_dir: /var/lib/backup-snapshots
+backup_snapshot_keep_days: 14
+# After the app server's backup (02:00 + up to 30 min).
+backup_snapshot_on_calendar: "*-*-* 04:00:00"
+# Hosts whose keys may log in (default: every app server).
+backup_client_hosts: "{{ groups['app'] }}"
+# node_exporter's textfile folder (Ubuntu package default), for alerts.
+backup_metrics_dir: /var/lib/prometheus/node-exporter

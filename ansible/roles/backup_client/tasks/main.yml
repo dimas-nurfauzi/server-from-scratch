@@ -1,0 +1,100 @@
+---
+- name: Check the backup target's host key is known
+  ansible.builtin.assert:
+    that: backup_sftp_host_key | length > 0
+    fail_msg: "backup_sftp_host_key is empty. Run the whole backup.yml (it reads the key from the backup server)."
+
+- name: Install restic
+  ansible.builtin.apt:
+    name: restic
+    state: present
+
+# --- Repository access (root only) ------------------------------------------
+- name: Create the restic config folder (root only)
+  ansible.builtin.file:
+    path: /etc/restic
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the repository password (from the vault)
+  ansible.builtin.copy:
+    dest: /etc/restic/password
+    content: "{{ restic_password }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Write the repository settings and SSH config
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/restic/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: [env, ssh_config]
+
+- name: Pin the backup server's host key
+  ansible.builtin.known_hosts:
+    path: /etc/restic/known_hosts
+    name: "{{ _known_name }}"
+    key: "{{ _known_name }} {{ backup_sftp_host_key }}"
+    state: present
+  vars:
+    _known_name: "{{ backup_sftp_host if backup_sftp_port | int == 22 else '[' ~ backup_sftp_host ~ ']:' ~ backup_sftp_port }}"
+
+- name: Install the scripts
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - restic-stack
+    - backup-run
+    - backup-restore
+    - stack-fingerprint
+
+- name: Is the repository there?
+  ansible.builtin.command: restic-stack cat config
+  register: repo_check
+  changed_when: false
+  failed_when: false
+
+- name: Create the repository (encrypted with the vault password)
+  ansible.builtin.command: restic-stack init
+  when: repo_check.rc != 0
+
+# --- The daily job ------------------------------------------------------------
+- name: Create the dump and metrics folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ backup_dump_dir }}", mode: "0700" }
+    - { path: "{{ backup_metrics_dir }}", mode: "0755" }
+
+- name: Install the backup service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [backup.service, backup.timer]
+  notify: Reload systemd
+
+- name: Apply systemd changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Run the backup every day
+  ansible.builtin.systemd_service:
+    name: backup.timer
+    enabled: true
+    state: started
