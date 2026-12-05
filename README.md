@@ -7,7 +7,7 @@ server can be rebuilt with one command.
 The app is [invoicing-saas](https://github.com/dimas-nurfauzi/invoicing-saas),
 a Spring Boot + PostgreSQL API.
 
-**Status:** work in progress. Steps 1–4 are done.
+**Status:** work in progress. Steps 1–5 are done.
 
 The server also runs [n8n](https://n8n.io) for workflow automation and a
 local LLM ([Ollama](https://ollama.com), `qwen2.5:3b`), so business data
@@ -25,6 +25,7 @@ make harden   # base setup + hardening (creates the lab secrets on first run)
 make build    # backend image + frontend bundle from the app repos' HEAD
 make deploy   # Docker, Postgres, app, n8n, Ollama, Caddy (HTTPS)
 make backup-setup  # daily encrypted backups to the backup VM
+make monitoring-setup  # Prometheus, Alertmanager, Grafana on the backup VM
 make urls     # where to open it
 make ssh HOST=sfs-app
 ```
@@ -51,6 +52,20 @@ restic password (in the vault) in a password manager: without them the
 backups can't be opened.
 
 Decisions and their reasons are in [docs/decisions](docs/decisions).
+
+## Monitoring
+
+The backup VM also watches the app server from outside: Prometheus probes
+the app through Caddy like a user would, scrapes node_exporter on both VMs,
+and reads the backup jobs' results. Alerts (app down, server down, disk,
+memory, failed or missing backups) link to a runbook in
+[docs/runbooks](docs/runbooks). Nothing listens publicly.
+
+```bash
+make monitoring     # tunnel: Grafana :3000, Prometheus :9090, Alertmanager :9093
+make alerts         # what's firing now
+make alert-test     # stop the app, see AppDown fire, start it, see it clear
+```
 
 ## Plan
 

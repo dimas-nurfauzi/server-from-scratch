@@ -1,0 +1,22 @@
+---
+# Everything listens on localhost only: open it from the laptop with
+# `make monitoring` (an SSH tunnel). Nothing to expose, nothing to log in to
+# from the internet.
+prometheus_retention: 15d
+prometheus_scrape_interval: 30s
+
+# What to watch. Defaults to every app server in the inventory.
+monitoring_node_targets: "{{ groups['all'] | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':9100') | list }}"
+monitoring_app_hosts: "{{ groups['app'] }}"
+
+# Where alerts go. Empty = alerts only show in Alertmanager and Grafana
+# (the lab). Set either (secrets in the vault) to get messages:
+alert_telegram_bot_token: ""
+alert_telegram_chat_id: ""
+alert_email_to: ""
+alert_smtp_host: ""          # host:port, e.g. smtp.example.com:587
+alert_smtp_from: ""
+alert_smtp_username: ""
+alert_smtp_password: ""
+
+grafana_admin_password: "{{ vault_grafana_admin_password }}"
