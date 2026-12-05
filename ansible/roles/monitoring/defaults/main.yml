@@ -5,8 +5,8 @@
 prometheus_retention: 15d
 prometheus_scrape_interval: 30s
 
-# What to watch. Defaults to every app server in the inventory.
-monitoring_node_targets: "{{ groups['all'] | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':9100') | list }}"
+# What to watch: node_exporter on every server in the inventory, and the
+# app and n8n probes on these hosts.
 monitoring_app_hosts: "{{ groups['app'] }}"
 
 # Where alerts go. Empty = alerts only show in Alertmanager and Grafana
