@@ -21,6 +21,19 @@ Jalanin dari folder repo.
 | `make inventory` | Tulis ulang inventory (kalau IP berubah) |
 | `make stop` | Matiin VM, disk tetap ada (hemat RAM) |
 | `make destroy` | Hapus semua VM lab + disknya (nanya y/N dulu) |
+| `make destroy HOST=sfs-app` | Hapus satu VM aja |
+| `make harden` / `make check` | Hardening / dry run |
+| `make build` / `make deploy` | Build image + frontend / deploy |
+| `make backup-setup` | Pasang backup (restic + SFTP) |
+| `make backup` / `make backup-status` | Backup sekarang / liat snapshot + timer |
+| `make restore` | Restore snapshot terakhir (atau `SNAPSHOT=<id>`), nanya dulu |
+| `make drill` | Hancurin sfs-app, bangun ulang, restore, catat waktu |
+| `make monitoring-setup` | Pasang Prometheus, Alertmanager, Grafana |
+| `make monitoring` | Tunnel ke Grafana :3000, Prometheus :9090, Alertmanager :9093 |
+| `make grafana-password` | Password admin Grafana |
+| `make alerts` / `make alert-test` | Alert yang nyala / tes AppDown |
+
+Kalau ada yang rusak: [runbooks](../runbooks).
 
 ---
 
