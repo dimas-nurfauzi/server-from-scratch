@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Root-only copy of the restic repository
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-snapshot
+Nice=10
+IOSchedulingClass=idle

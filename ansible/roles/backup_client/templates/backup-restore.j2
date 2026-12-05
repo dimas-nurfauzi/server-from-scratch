@@ -1,0 +1,52 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Restore the stack from a restic snapshot (default: the latest).
+# REPLACES the current databases and n8n data. Usage:
+#   sudo backup-restore [snapshot-id|latest] [--no-start]
+# --no-start leaves app and n8n stopped (the drill fingerprints the data first).
+set -euo pipefail
+
+snapshot=latest
+start=1
+for arg in "$@"; do
+  case "$arg" in
+    --no-start) start=0 ;;
+    -*) echo "unknown option: $arg" >&2; exit 2 ;;
+    *) snapshot="$arg" ;;
+  esac
+done
+
+DUMP="{{ backup_dump_dir }}"
+N8N_DATA="{{ backup_n8n_data }}"
+dc() { docker compose --project-directory "{{ stack_dir }}" "$@"; }
+psql_admin() { dc exec -T postgres psql -U postgres -X -v ON_ERROR_STOP=1 "$@"; }
+
+work="$(mktemp -d /var/tmp/restore.XXXXXX)"
+trap 'rm -rf -- "${work:?}"' EXIT
+
+echo "Fetching snapshot $snapshot"
+restic-stack restore "$snapshot" --host {{ backup_restic_host }} --target "$work"
+
+echo "Stopping app and n8n"
+dc stop app n8n
+
+# Roles and databases come from the init script (same names, passwords from
+# the vault), so only the data is restored. globals.sql stays in the backup
+# for roles made by hand.
+for db in {{ backup_databases | join(' ') }}; do
+  echo "Restoring database $db"
+  psql_admin -d postgres -c "DROP DATABASE IF EXISTS $db WITH (FORCE)"
+  psql_admin -d postgres -c "CREATE DATABASE $db OWNER $db"
+  dc exec -T postgres pg_restore -U postgres --exit-on-error -d "$db" < "$work$DUMP/$db.dump"
+done
+
+echo "Restoring n8n data"
+rsync -a --delete --numeric-ids "$work$N8N_DATA/" "$N8N_DATA/"
+
+if [[ $start == 1 ]]; then
+  echo "Starting app and n8n"
+  dc start app n8n
+else
+  echo "app and n8n left stopped (start: cd {{ stack_dir }} && sudo docker compose start app n8n)"
+fi
+echo "Restore of $snapshot done"

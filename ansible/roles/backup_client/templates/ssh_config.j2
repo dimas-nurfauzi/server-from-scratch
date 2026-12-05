@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Used only by restic (restic-stack), never by people.
+Host backup-repo
+	HostName {{ backup_sftp_host }}
+	Port {{ backup_sftp_port }}
+	User {{ backup_sftp_user }}
+	IdentityFile /root/.ssh/backup_ed25519
+	IdentitiesOnly yes
+	UserKnownHostsFile /etc/restic/known_hosts
+	StrictHostKeyChecking yes
+	ServerAliveInterval 60
+	ServerAliveCountMax 3

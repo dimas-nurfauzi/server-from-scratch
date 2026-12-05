@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Daily root-only copy of the restic repository
+
+[Timer]
+OnCalendar={{ backup_snapshot_on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
