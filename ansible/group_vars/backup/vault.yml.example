@@ -1,0 +1,4 @@
+---
+# Shape of vault.yml (encrypted). scripts/vault-init.sh creates the real one
+# with random values. These are placeholders, not real secrets.
+vault_grafana_admin_password: "change-me"

@@ -1,0 +1,36 @@
+---
+- name: Install node_exporter (Ubuntu package)
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    install_recommends: false
+    # unattended-upgrades may hold the lock on a fresh server
+    lock_timeout: 600
+
+- name: Configure node_exporter
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/node_exporter).
+      ARGS="--web.listen-address=:{{ node_exporter_port }} --collector.textfile.directory={{ node_exporter_textfile_dir }} --collector.systemd --collector.systemd.unit-include=(backup|backup-snapshot|docker|ssh|fail2ban)\\.(service|timer)"
+  notify: Restart node_exporter
+
+- name: Keep node_exporter running
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
+
+# ufw is default-deny; open the port only to the monitoring server. Local
+# scrapes (the monitoring server itself) don't go through ufw's input rules.
+- name: Let the monitoring server scrape this one
+  community.general.ufw:
+    rule: allow
+    port: "{{ node_exporter_port }}"
+    proto: tcp
+    from_ip: "{{ item }}"
+    comment: node_exporter
+  loop: "{{ node_exporter_allowed_from | difference([ansible_host]) }}"

@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+modules:
+  # The app's readiness probe: HTTP 200 and {"status":"UP"} (so a proxy
+  # serving the React index.html with a 200 doesn't count as up).
+  app_ready:
+    prober: http
+    timeout: 10s
+    http:
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ['"status":"UP"']
+      tls_config:
+        insecure_skip_verify: {{ hostvars[monitoring_app_hosts[0]].tls_internal | bool | lower }}
+  http_ok:
+    prober: http
+    timeout: 10s
+    http:
+      valid_status_codes: [200]
+      tls_config:
+        insecure_skip_verify: {{ hostvars[monitoring_app_hosts[0]].tls_internal | bool | lower }}

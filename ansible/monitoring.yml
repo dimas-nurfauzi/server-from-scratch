@@ -1,0 +1,16 @@
+---
+# Monitoring. Run with: make monitoring-setup (after make harden).
+# node_exporter on every server; Prometheus, Alertmanager, the blackbox
+# exporter and Grafana on the backup server, so the app server is watched
+# from outside: if it dies, the box that notices is still up.
+- name: Metrics on every server
+  hosts: all
+  become: true
+  roles:
+    - node_exporter
+
+- name: Prometheus, Alertmanager and Grafana
+  hosts: backup
+  become: true
+  roles:
+    - monitoring

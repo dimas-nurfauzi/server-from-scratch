@@ -1,0 +1,118 @@
+# {{ ansible_managed }}
+# Every alert links to its runbook: what it means and what to do.
+{% raw %}
+groups:
+  - name: availability
+    rules:
+      - alert: AppDown
+        expr: probe_success{job="app"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "invoicing-saas is down on {{ $labels.instance }}"
+          description: "{{ $labels.url }} has not answered {\"status\":\"UP\"} for 2 minutes."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/app-down.md"
+
+      - alert: N8nDown
+        expr: probe_success{job="n8n"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "n8n is down on {{ $labels.instance }}"
+          description: "{{ $labels.url }} has failed for 5 minutes."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/app-down.md"
+
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} is unreachable"
+          description: "node_exporter on {{ $labels.instance }} has not answered for 2 minutes: the server is down or its network is."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/host-down.md"
+
+  - name: resources
+    rules:
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanizePercentage }} free"
+          description: "Less than 15% free for 10 minutes. Postgres stops writing when the disk is full."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/disk-full.md"
+
+      - alert: DiskFullIn24h
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}[6h], 24 * 3600) < 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} on {{ $labels.instance }} fills up within a day at this rate"
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/disk-full.md"
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} has {{ $value | humanizePercentage }} memory available"
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/host-down.md"
+
+  - name: backups
+    rules:
+      - alert: BackupFailed
+        expr: backup_last_run_success == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "The last backup on {{ $labels.instance }} failed"
+          description: "See: journalctl -u backup.service"
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/backup-failed.md"
+
+      - alert: BackupTooOld
+        expr: time() - backup_last_success_timestamp_seconds > 26 * 3600
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful backup on {{ $labels.instance }} for {{ $value | humanizeDuration }}"
+          description: "Backups run daily; more than 26 hours means at least one was missed."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/backup-failed.md"
+
+      - alert: BackupMetricsMissing
+        expr: absent(backup_last_success_timestamp_seconds{role="app"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No backup metrics from the app server"
+          description: "Backups were never set up (make backup-setup), or the app server isn't scraped."
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/backup-failed.md"
+
+      - alert: BackupCopyTooOld
+        expr: time() - backup_snapshot_last_success_timestamp_seconds > 26 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "No root-only backup copy on {{ $labels.instance }} for {{ $value | humanizeDuration }}"
+          description: "See: journalctl -u backup-snapshot.service"
+          runbook_url: "https://github.com/dimas-nurfauzi/server-from-scratch/blob/main/docs/runbooks/backup-failed.md"
+{% endraw %}
+{% if not hostvars[monitoring_app_hosts[0]].tls_internal | bool %}
+
+  - name: tls
+    rules:
+      - alert: CertificateExpiresSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 24 * 3600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{% raw %}TLS certificate for {{ $labels.url }} expires in {{ $value | humanizeDuration }}{% endraw %}"
+          description: "Caddy renews 30 days ahead; if this fires, renewal is failing. See: docker compose logs caddy"
+{% endif %}
