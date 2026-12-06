@@ -9,3 +9,6 @@ vault_n8n_encryption_key: "change-me"
 vault_platform_admin_email: "admin@example.com"
 vault_platform_admin_password: "change-me-12-chars-min"
 vault_anthropic_api_key: ""
+# Encrypts the backups. Losing it = losing the backups: keep a copy in a
+# password manager, together with .vault_pass (see docs/runbooks/restore.md).
+vault_restic_password: "change-me"

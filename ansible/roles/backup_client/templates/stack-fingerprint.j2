@@ -1,0 +1,24 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Print a fingerprint of the stack's data: row count and content hash of every
+# table, and a hash of each n8n data file. Same data = same output, so the
+# restore drill compares this before the backup and after the restore.
+# Stop app and n8n first, or the numbers can move while you read them.
+set -euo pipefail
+dc() { docker compose --project-directory "{{ stack_dir }}" "$@"; }
+
+for db in {{ backup_databases | join(' ') }}; do
+  dc exec -T postgres psql -U postgres -d "$db" -X -At -v ON_ERROR_STOP=1 <<SQL
+SELECT format(
+  'SELECT %L || '' '' || count(*) || '' '' || md5(coalesce(string_agg(t::text, E''\\n'' ORDER BY t::text), '''')) FROM %I.%I t',
+  '$db.' || schemaname || '.' || tablename, schemaname, tablename)
+FROM pg_tables
+WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+ORDER BY schemaname, tablename
+\gexec
+SQL
+done
+
+# crash.journal is n8n's "am I running" marker, not data.
+cd "{{ backup_n8n_data }}"
+find . -type f ! -name crash.journal -print0 | sort -z | xargs -0 -r sha256sum | sed 's|^|n8n-data |'

@@ -7,7 +7,7 @@ server can be rebuilt with one command.
 The app is [invoicing-saas](https://github.com/dimas-nurfauzi/invoicing-saas),
 a Spring Boot + PostgreSQL API.
 
-**Status:** work in progress. Steps 1–3 are done.
+**Status:** work in progress. Steps 1–4 are done.
 
 The server also runs [n8n](https://n8n.io) for workflow automation and a
 local LLM ([Ollama](https://ollama.com), `qwen2.5:3b`), so business data
@@ -24,11 +24,31 @@ make up       # create the VMs and write the Ansible inventory
 make harden   # base setup + hardening (creates the lab secrets on first run)
 make build    # backend image + frontend bundle from the app repos' HEAD
 make deploy   # Docker, Postgres, app, n8n, Ollama, Caddy (HTTPS)
+make backup-setup  # daily encrypted backups to the backup VM
 make urls     # where to open it
 make ssh HOST=sfs-app
 ```
 
 Roll back with `make deploy APP_VERSION=<sha> WEB_VERSION=<sha>`.
+
+## Backups and restore
+
+The app server backs up both databases and n8n's data every night with
+[restic](https://restic.net): encrypted on the server, sent over SFTP to the
+backup VM, kept 7 daily / 4 weekly / 6 monthly. The backup VM can't read the
+backups, and keeps 14 days of root-only copies that a hacked app server
+can't delete.
+
+```bash
+make backup         # back up now
+make backup-status  # snapshots, timers, copies
+make restore        # restore the latest snapshot (asks first)
+make drill          # destroy sfs-app, rebuild it, restore, verify, log the time
+```
+
+Drill logs are in [docs/drills](docs/drills). Keep `.vault_pass` and the
+restic password (in the vault) in a password manager: without them the
+backups can't be opened.
 
 Decisions and their reasons are in [docs/decisions](docs/decisions).
 

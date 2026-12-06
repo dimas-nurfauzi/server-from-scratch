@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# The app server's backup user: SFTP only, locked into {{ backup_chroot }}.
+# It sees the repository as /restic and can't reach anything else.
+Match User {{ backup_user }}
+	ChrootDirectory {{ backup_chroot }}
+	ForceCommand internal-sftp
+	AllowTcpForwarding no
+	AllowAgentForwarding no
+	PermitTunnel no
+	PermitTTY no
+	X11Forwarding no

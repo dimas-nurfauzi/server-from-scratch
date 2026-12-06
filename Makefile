@@ -7,7 +7,7 @@ ANSIBLE := cd ansible &&
 DEPLOY_VARS := -e app_version=$(APP_VERSION) -e web_version=$(WEB_VERSION)
 
 help: ## Show the available commands
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
 
 up: ## Create (or start) the lab VMs and write the inventory
 	vm/up.sh
@@ -15,7 +15,7 @@ up: ## Create (or start) the lab VMs and write the inventory
 inventory: ## Rewrite the Ansible inventory from the running VMs
 	vm/inventory.sh
 
-vault: ## Create the vault password and lab secrets (once; no-op after)
+vault: ## Create the vault password and lab secrets (adds only missing ones)
 	@scripts/vault-init.sh
 
 vault-edit: ## Edit the encrypted secrets
@@ -36,6 +36,23 @@ build: ## Build the backend image and frontend from ../invoicing-saas(-web)
 deploy: vault ## Deploy the app stack (last build, or APP_VERSION/WEB_VERSION)
 	$(ANSIBLE) ansible-playbook deploy.yml $(DEPLOY_VARS)
 
+backup-setup: vault ## Set up backups: restic on the app server, SFTP target on the backup server
+	$(ANSIBLE) ansible-playbook backup.yml
+
+backup: ## Run a backup now and list the snapshots
+	@vm/ssh.sh sfs-app 'sudo systemctl start backup.service; sudo journalctl -u backup.service -n 6 --no-pager -o cat; sudo restic-stack snapshots --compact'
+
+backup-status: ## Show the snapshots, the timers and the root-only copies
+	@vm/ssh.sh sfs-app 'sudo restic-stack snapshots --compact; systemctl list-timers backup.timer --no-pager'
+	@vm/ssh.sh sfs-backup 'sudo ls -1 /var/lib/backup-snapshots; systemctl list-timers backup-snapshot.timer --no-pager'
+
+restore: ## Restore the latest backup (or SNAPSHOT=<id>) into the app server (asks first)
+	@read -p "Replace the app server's databases and n8n data with snapshot $(or $(SNAPSHOT),latest)? [y/N] " a && [ "$$a" = y ]
+	@vm/ssh.sh sfs-app 'sudo backup-restore $(or $(SNAPSHOT),latest)'
+
+drill: ## Restore drill: back up, destroy sfs-app, rebuild, restore, verify, log the times
+	scripts/drill.sh
+
 urls: ## Print the lab URLs
 	@cd ansible && ansible app -m debug -a "msg=https://{{ app_domain }}|https://{{ n8n_domain }}" 2>/dev/null | grep -o 'https://[^|"]*'
 
@@ -52,4 +69,4 @@ destroy: ## Delete the lab VMs and their disks (asks first)
 	@read -p "Delete all lab VMs and their data? [y/N] " a && [ "$$a" = y ]
 	vm/destroy.sh
 
-.PHONY: help up inventory vault vault-edit ping harden check build deploy urls ssh status stop destroy
+.PHONY: help up inventory vault vault-edit ping harden check build deploy backup-setup backup backup-status restore drill urls ssh status stop destroy

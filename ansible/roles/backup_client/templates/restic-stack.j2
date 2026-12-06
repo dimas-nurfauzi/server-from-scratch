@@ -1,0 +1,6 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# restic with this server's repository settings: sudo restic-stack snapshots
+set -eu
+. /etc/restic/env
+exec restic -o sftp.command="ssh -F /etc/restic/ssh_config backup-repo -s sftp" "$@"

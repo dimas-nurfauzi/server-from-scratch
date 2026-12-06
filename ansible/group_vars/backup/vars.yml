@@ -1,0 +1,4 @@
+---
+# The app server logs in as this user to store backups (SFTP only, chrooted;
+# see roles/backup_target). Listed here so the hardening role lets it in.
+ssh_allow_users: [deploy, restic]

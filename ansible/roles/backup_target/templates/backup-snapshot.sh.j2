@@ -1,0 +1,47 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Daily root-only copy of the restic repository. The app server can delete or
+# overwrite files in the repository over SFTP (it must, to prune old backups),
+# so a hacked app server could wipe its own backups. These copies are out of
+# its reach: kept for {{ backup_snapshot_keep_days }} days.
+#
+# rsync --link-dest hardlinks files that haven't changed to the previous COPY,
+# never to the live repository, so changing a live file can't change a copy.
+# Restic never edits its files in place, so each copy costs only the new data.
+set -euo pipefail
+shopt -s nullglob
+
+SRC="{{ backup_chroot }}/restic"
+DEST="{{ backup_snapshot_dir }}"
+KEEP_DAYS={{ backup_snapshot_keep_days }}
+METRICS="{{ backup_metrics_dir }}/backup_snapshot.prom"
+
+umask 077
+now="$(date -u +%Y-%m-%dT%H%M%SZ)"
+rm -rf -- "${DEST:?}"/*.partial
+
+prev="$(find "$DEST" -mindepth 1 -maxdepth 1 -type d -name '20*Z' | sort | tail -n 1)"
+link=()
+[[ -n "$prev" ]] && link=(--link-dest="$prev")
+
+rsync -a --numeric-ids "${link[@]}" "$SRC/" "$DEST/$now.partial/"
+mv -- "$DEST/$now.partial" "$DEST/$now"
+
+# Delete copies older than KEEP_DAYS (by name: the timestamp sorts as text).
+cutoff="$(date -u -d "-$KEEP_DAYS days" +%Y-%m-%dT%H%M%SZ)"
+for dir in "$DEST"/20*Z; do
+  [[ "$(basename -- "$dir")" < "$cutoff" ]] && rm -rf -- "${dir:?}"
+done
+
+count="$(find "$DEST" -mindepth 1 -maxdepth 1 -type d -name '20*Z' | wc -l)"
+cat > "$METRICS.tmp" <<METRICS
+# HELP backup_snapshot_last_success_timestamp_seconds When the last root-only copy finished.
+# TYPE backup_snapshot_last_success_timestamp_seconds gauge
+backup_snapshot_last_success_timestamp_seconds $(date +%s)
+# HELP backup_snapshot_count Root-only copies kept.
+# TYPE backup_snapshot_count gauge
+backup_snapshot_count $count
+METRICS
+chmod 0644 "$METRICS.tmp"
+mv -- "$METRICS.tmp" "$METRICS"
+echo "copy $now done, $count kept"

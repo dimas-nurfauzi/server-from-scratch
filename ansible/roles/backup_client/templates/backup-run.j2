@@ -1,0 +1,67 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Back up the stack: dump each database, then send the dumps and the n8n data
+# folder to the restic repository, apply retention and check the repository.
+# Run by backup.timer; by hand: sudo systemctl start backup.service
+set -euo pipefail
+
+DUMP="{{ backup_dump_dir }}"
+METRICS="{{ backup_metrics_dir }}/backup.prom"
+started="$(date +%s)"
+ok=0
+
+# Metrics for node_exporter's textfile collector (alerts in step 5).
+write_metrics() {
+  local now last_success=""
+  now="$(date +%s)"
+  if [[ $ok == 1 ]]; then
+    last_success="$now"
+  elif [[ -f "$METRICS" ]]; then
+    last_success="$(awk '$1 == "backup_last_success_timestamp_seconds" {print $2}' "$METRICS")"
+  fi
+  {
+    echo "# HELP backup_last_run_timestamp_seconds When the last backup run ended."
+    echo "# TYPE backup_last_run_timestamp_seconds gauge"
+    echo "backup_last_run_timestamp_seconds $now"
+    echo "# HELP backup_last_run_success 1 if the last backup run succeeded."
+    echo "# TYPE backup_last_run_success gauge"
+    echo "backup_last_run_success $ok"
+    echo "# HELP backup_last_run_duration_seconds How long the last backup run took."
+    echo "# TYPE backup_last_run_duration_seconds gauge"
+    echo "backup_last_run_duration_seconds $((now - started))"
+    if [[ -n "$last_success" ]]; then
+      echo "# HELP backup_last_success_timestamp_seconds When the last successful backup ended."
+      echo "# TYPE backup_last_success_timestamp_seconds gauge"
+      echo "backup_last_success_timestamp_seconds $last_success"
+    fi
+  } > "$METRICS.tmp"
+  chmod 0644 "$METRICS.tmp"
+  mv -- "$METRICS.tmp" "$METRICS"
+}
+trap write_metrics EXIT
+
+dc() { docker compose --project-directory "{{ stack_dir }}" "$@"; }
+
+umask 077
+find "${DUMP:?}" -mindepth 1 -maxdepth 1 -type f -delete
+
+echo "Dumping roles"
+dc exec -T postgres pg_dumpall -U postgres --globals-only > "$DUMP/globals.sql"
+for db in {{ backup_databases | join(' ') }}; do
+  echo "Dumping $db"
+  dc exec -T postgres pg_dump -U postgres --format=custom "$db" > "$DUMP/$db.dump"
+done
+
+echo "Sending to the repository"
+restic-stack backup --host {{ backup_restic_host }} --tag stack \
+  "$DUMP" "{{ backup_n8n_data }}"
+
+echo "Applying retention"
+restic-stack forget --host {{ backup_restic_host }} --prune \
+  --keep-daily {{ backup_keep_daily }} --keep-weekly {{ backup_keep_weekly }} --keep-monthly {{ backup_keep_monthly }}
+
+echo "Checking the repository"
+restic-stack check
+
+ok=1
+echo "Backup done in $(( $(date +%s) - started ))s"
