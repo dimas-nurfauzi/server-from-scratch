@@ -7,7 +7,7 @@ ANSIBLE := cd ansible &&
 DEPLOY_VARS := -e app_version=$(APP_VERSION) -e web_version=$(WEB_VERSION)
 
 help: ## Show the available commands
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-17s %s\n", $$1, $$2}'
 
 up: ## Create (or start) the lab VMs and write the inventory
 	vm/up.sh
@@ -58,7 +58,7 @@ monitoring-setup: vault ## node_exporter everywhere; Prometheus, Alertmanager, G
 
 monitoring: ## Open Grafana (:3000), Prometheus (:9090), Alertmanager (:9093) on localhost (Ctrl-C to close)
 	@echo "Grafana http://localhost:3000 (admin / make grafana-password)  Prometheus http://localhost:9090  Alertmanager http://localhost:9093"
-	@vm/ssh.sh sfs-backup -N -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093
+	@SSH_OPTS='-N -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093' vm/ssh.sh sfs-backup
 
 grafana-password: ## Print the Grafana admin password
 	@cd ansible && ansible-vault view group_vars/backup/vault.yml | awk -F'"' '/vault_grafana_admin_password/ {print $$2}'
@@ -81,8 +81,8 @@ status: ## List the lab VMs
 stop: ## Stop the lab VMs (keeps their disks)
 	multipass stop $$(awk '!/^#/ && NF {print $$1}' vm/hosts.conf)
 
-destroy: ## Delete the lab VMs and their disks (asks first)
-	@read -p "Delete all lab VMs and their data? [y/N] " a && [ "$$a" = y ]
-	vm/destroy.sh
+destroy: ## Delete the lab VMs and their disks, or one: HOST=sfs-app (asks first)
+	@read -p "Delete $(or $(HOST),all lab VMs) and its data? [y/N] " a && [ "$$a" = y ]
+	vm/destroy.sh $(HOST)
 
 .PHONY: help up inventory vault vault-edit ping harden check build deploy backup-setup backup backup-status restore drill monitoring-setup monitoring grafana-password alerts alert-test urls ssh status stop destroy
