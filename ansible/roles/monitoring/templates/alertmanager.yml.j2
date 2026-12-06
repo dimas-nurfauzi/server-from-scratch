@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+{% set telegram = alert_telegram_bot_token | length > 0 and alert_telegram_chat_id | length > 0 %}
+{% set email = alert_email_to | length > 0 and alert_smtp_host | length > 0 %}
+{% if email %}
+global:
+  smtp_smarthost: "{{ alert_smtp_host }}"
+  smtp_from: "{{ alert_smtp_from }}"
+  smtp_auth_username: "{{ alert_smtp_username }}"
+  smtp_auth_password: "{{ alert_smtp_password }}"
+  smtp_require_tls: true
+{% endif %}
+
+route:
+  receiver: ops
+  group_by: [alertname, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+inhibit_rules:
+  # A dead server explains everything else on it: send only HostDown.
+  - source_matchers: [alertname = HostDown]
+    target_matchers: [severity =~ "warning|critical"]
+    equal: [instance]
+
+receivers:
+  - name: ops
+{% if telegram %}
+    telegram_configs:
+      - bot_token: "{{ alert_telegram_bot_token }}"
+        chat_id: {{ alert_telegram_chat_id }}
+        send_resolved: true
+{% endif %}
+{% if email %}
+    email_configs:
+      - to: "{{ alert_email_to }}"
+        send_resolved: true
+{% endif %}
+{% if not telegram and not email %}
+    # Lab: no channel set, so alerts are only shown in Alertmanager and
+    # Grafana (make alerts). Set alert_telegram_* or alert_email_* to send.
+{% endif %}

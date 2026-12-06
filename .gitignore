@@ -17,4 +17,4 @@ ansible/inventory.ini
 build/
 
 # Lab secrets: generated per machine by scripts/vault-init.sh
-ansible/group_vars/app/vault.yml
+ansible/group_vars/*/vault.yml
